@@ -16,16 +16,14 @@ const UDP_BIND_ADDR: &str = "0.0.0.0:5050";
 
 fn find_led_matrix_port() -> Option<String> {
     let ports = serialport::available_ports().ok()?;
-    ports
-        .iter()
-        .find_map(|port| match &port.port_type {
-            SerialPortType::UsbPort(usb_info)
-                if usb_info.vid == FRAMEWORK_VID && usb_info.pid == LED_MATRIX_PID =>
-            {
-                Some(port.port_name.clone())
-            }
-            _ => None,
-        })
+    ports.iter().find_map(|port| match &port.port_type {
+        SerialPortType::UsbPort(usb_info)
+            if usb_info.vid == FRAMEWORK_VID && usb_info.pid == LED_MATRIX_PID =>
+        {
+            Some(port.port_name.clone())
+        }
+        _ => None,
+    })
 }
 
 fn open_port(serialdev: &str) -> Result<Box<dyn serialport::SerialPort>, serialport::Error> {
@@ -75,8 +73,20 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().collect();
     let serialdev = select_serial_port(&args)?;
 
-    let mut port = open_port(&serialdev)
-        .map_err(|error| format!("Failed to open {serialdev}: {error}"))?;
+    // All right, let's get fancy with println no longer. We'll eprintln! and return "" as the error.
+    // --refac
+    let mut port = open_port(&serialdev).map_err(|error| {
+		eprintln!(
+			r#"
+Failed to open {serialdev}: {error}
+Consider adding a this udev rule to allow control of the led matrix, then restarting:
+
+# Framework Laptop 16 - LED Matrix
+SUBSYSTEMS=="usb", ATTRS{{idVendor}}=="32ac", ATTRS{{idProduct}}=="0020", MODE="0660", TAG+="uaccess"
+"#
+);
+    ""
+	})?;
 
     let socket = UdpSocket::bind(UDP_BIND_ADDR).await?;
     println!("Listening on {UDP_BIND_ADDR} for {WIDTH}x{HEIGHT} frames");
